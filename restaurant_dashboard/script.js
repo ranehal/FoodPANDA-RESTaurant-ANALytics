@@ -844,6 +844,7 @@ function renderGrid() {
     if (currentView === 'analytics') return;
     const grid = document.getElementById('sh-grid');
     const signature = [currentView,currentLocation,searchQuery,activeCuisine,sortOption,activeIntelFilter,activePriceFilter,showFavoritesOnly,customDropPct,newDays,newRangeFrom,newRangeTo,meanDateFrom,meanDateTo].join('|');
+    grid.classList.toggle('grid-arrive', signature !== lastRenderSignature); // motion hook: animate cards only when the result set changes
     if (signature !== lastRenderSignature || !cachedFilteredItems) {
         visibleLimit = 60;
         lastRenderSignature = signature;
