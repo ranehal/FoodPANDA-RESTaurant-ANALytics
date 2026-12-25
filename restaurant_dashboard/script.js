@@ -318,13 +318,7 @@ function normalizeDishHistory(dish) {
     } else if (raw && typeof raw === 'object') {
         Object.entries(raw).forEach(([date,value]) => addPoint(date, typeof value === 'object' ? (value.price || value.value || value.amount) : value, typeof value === 'object' ? (value.oldPrice || value.originalPrice) : 0));
     }
-    if (points.length === 0 && (dish.price > 0 || dish.oldPrice > 0)) {
-        const today = new Date();
-        const prev = new Date(today.getTime() - 7 * 86400 * 1000);
-        const orig = dish.oldPrice > dish.price && dish.oldPrice > 0 ? Number(dish.oldPrice) : Number(dish.price);
-        points.push({ date: dateKey(prev), price: orig, oldPrice: orig });
-        points.push({ date: dateKey(today), price: Number(dish.price), oldPrice: orig });
-    }
+    // The shop's crossed-out price is a claim, not a recorded price: never turn it into history
     const unique = new Map(points.map(point => [point.date, point]));
     const normalized = [...unique.values()].sort((a,b) => a.date.localeCompare(b.date));
     return { points: normalized, source: normalized.length ? (raw ? 'real' : 'discount') : 'none' };
@@ -362,7 +356,7 @@ function computeDishMetrics(dish) {
         current, previous, average, minimum, maximum, changePct, dealPct,
         dropPct:Math.max(0,-changePct), risePct:Math.max(0,changePct),
         hasHistory,
-        isAllTimeLow:hasHistory && current <= Math.min(...allHistoricalPrices) + .01 && (dish.oldPrice > current || (allHistoricalPrices.length > 1 && Math.max(...allHistoricalPrices) > current + .01)),
+        isAllTimeLow:hasHistory && current > 0 && maximum >= minimum * 1.03 && maximum - minimum >= 1 && current <= minimum * 1.005,
         ageDays,
         isNew:Number.isFinite(ageDays) && ageDays <= newDays,
         isNewRange:Boolean(firstKey) && (!newRangeFrom || firstKey >= newRangeFrom) && (!newRangeTo || firstKey <= newRangeTo)
