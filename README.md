@@ -8,12 +8,12 @@ Foodpanda restaurant menu scraper, item history tracker, and parquet data pipeli
 ## 🎬 Launch film
 
 <p align="center">
-  <a href=".github/media/launch.mp4"><img src=".github/media/launch.gif" width="100%" alt="Restaurant Radar launch film, silent preview. Select it to open the full film with sound."></a>
+  <a href="https://ranehal.github.io/FoodPANDA-RESTaurant-ANALytics/launch.mp4"><img src=".github/media/launch.gif" width="100%" alt="Restaurant Radar launch film, silent preview. Select it to open the full film with sound."></a>
 </p>
 
 <p align="center">
   <b><a href="https://ranehal.github.io/FoodPANDA-RESTaurant-ANALytics/">Open the live dashboard</a></b> ·
-  <a href=".github/media/launch.mp4">Watch the full film with sound</a> (1080p, 20 s) ·
+  <a href="https://ranehal.github.io/FoodPANDA-RESTaurant-ANALytics/launch.mp4">Watch the full film with sound</a> (1080p, 20 s) ·
   <a href=".github/media/SPEC.md">Read the film spec</a>
 </p>
 
