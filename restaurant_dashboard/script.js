@@ -45,13 +45,13 @@ const cartItems = new Set(safeJSON(localStorage.getItem('fp_cart'), []).map(Stri
 let priceAlerts = safeJSON(localStorage.getItem('fp_price_alerts'), []).filter(Boolean);
 
 const IMG_BASE = 'https://images.deliveryhero.io';
-const FALLBACK_IMAGE = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#10101a"/><stop offset="1" stop-color="#1c1220"/></linearGradient></defs><rect fill="url(#g)" width="640" height="360"/><circle cx="320" cy="150" r="45" fill="#d70f64" opacity=".25"/><path d="M285 205h70" stroke="#fff" opacity=".3" stroke-width="8" stroke-linecap="round"/><text x="50%" y="78%" text-anchor="middle" fill="#9299aa" font-family="Arial" font-size="24">FoodPANDA</text></svg>')}`;
+const FALLBACK_IMAGE = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect fill="#ffd3e5" width="640" height="360"/><circle cx="320" cy="180" r="112" fill="#fff"/><circle cx="320" cy="180" r="78" fill="none" stroke="#ff2b85" stroke-width="6"/><path d="M168 110v44m-14-44v36q14 16 28 0v-36m-14 40v96M472 250V110q-26 20-22 78h22" fill="none" stroke="#111" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>')}`;
 const chartColors = ['#d70f64','#00d4aa','#f5b942','#ff5267','#8b5cf6','#3b82f6','#ec4899','#06b6d4','#84cc16','#f97316','#a78bfa','#22c55e'];
 const chartRegistry = {};
 const accentModes = ['berry', 'cyan', 'violet', 'lime'];
 const sortCycle = ['distance','rating','reviews','delivery','name_asc','price_asc','price_desc','price_drop','price_rise'];
 
-const theme = localStorage.getItem('fp_theme') || 'amoled';
+const theme = localStorage.getItem('fp_theme') || 'light';
 const density = localStorage.getItem('fp_density') || 'comfortable';
 const accent = localStorage.getItem('fp_accent') || 'berry';
 
