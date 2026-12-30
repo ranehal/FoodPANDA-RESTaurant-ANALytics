@@ -68,7 +68,7 @@ async function init() {
         if (!Array.isArray(DATA?.locations) || DATA.locations.length === 0) throw new Error('The dataset does not contain any locations.');
 
         updateLoading('Normalizing restaurants and menus…', 38);
-        processData();
+        await processData();
         currentLocation = clamp(currentLocation, 0, DATA.locations.length - 1);
         cleanPersistedSelections();
 
@@ -95,32 +95,64 @@ async function init() {
     }
 }
 
+/** Reads the dishes from data.parquet. Runs in a worker (see loadInWorker), or on the page where workers are not available. */
+async function readParquet(url, step) {
+    const [hyparquet, fzstd] = await Promise.all([
+        import('https://cdn.jsdelivr.net/npm/hyparquet@1.7.0/+esm'),
+        import('https://cdn.jsdelivr.net/npm/fzstd@0.1.1/+esm')
+    ]);
+    step('Reading parquet dataset…', 14);
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('data.parquet not found');
+    const buffer = await resp.arrayBuffer();
+    step('Decoding parquet columns…', 26);
+    const compressors = {
+        ZSTD: (input, outputLength) => fzstd.decompress(input, outputLength ? new Uint8Array(outputLength) : undefined)
+    };
+    const rows = await new Promise((resolve, reject) => {
+        hyparquet.parquetRead({ file: buffer, compressors, rowFormat: 'object', onComplete: resolve }).catch(reject);
+    });
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error('Empty parquet');
+    step('Reconstructing dataset…', 34);
+    return reconstructFromParquet(rows);
+}
+
+/** Decoding takes seconds, so it happens beside the page. Restaurants come back a few at a time: one big answer would freeze the page too. */
+function loadInWorker() {
+    return new Promise((resolve, reject) => {
+        const code = `${safeJSON}\n${reconstructFromParquet}\n${readParquet}
+            onmessage = async e => {
+                try {
+                    const data = await readParquet(e.data, (text, percent) => postMessage({ text, percent }));
+                    data.locations.forEach((loc, at) => {
+                        const all = loc.restaurants;
+                        postMessage({ at, loc: { ...loc, restaurants: [] } });
+                        for (let i = 0; i < all.length; i += 12) postMessage({ at, some: all.slice(i, i + 12) });
+                    });
+                    postMessage({ done: true, scrapedAt: data.scrapedAt });
+                } catch (err) { postMessage({ error: String(err && err.message || err) }); }
+            };`;
+        const src = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        const worker = new Worker(src, { type: 'module' }), locations = [];
+        const end = () => { worker.terminate(); URL.revokeObjectURL(src); };
+        worker.onerror = e => { end(); reject(new Error(e.message || 'worker failed')); };
+        worker.onmessage = ({ data: m }) => {
+            if (m.text) updateLoading(m.text, m.percent);
+            else if (m.loc) locations[m.at] = m.loc;
+            else if (m.some) locations[m.at].restaurants.push(...m.some);
+            else if (m.error) { end(); reject(new Error(m.error)); }
+            else if (m.done) { end(); resolve({ locations, scrapedAt: m.scrapedAt }); }
+        };
+        worker.postMessage(new URL('data.parquet', location.href).href);
+    });
+}
+
 async function loadData() {
     try {
-        const [hyparquet, fzstd] = await Promise.all([
-            import('https://cdn.jsdelivr.net/npm/hyparquet@1.7.0/+esm'),
-            import('https://cdn.jsdelivr.net/npm/fzstd@0.1.1/+esm')
-        ]);
-        updateLoading('Reading parquet dataset…', 14);
-        const resp = await fetch('data.parquet');
-        if (!resp.ok) throw new Error('data.parquet not found');
-        const buffer = await resp.arrayBuffer();
-        updateLoading('Decoding parquet columns…', 26);
-        const compressors = {
-            ZSTD: (input, outputLength) => fzstd.decompress(input, outputLength ? new Uint8Array(outputLength) : undefined)
-        };
-        const rows = await new Promise((resolve, reject) => {
-            hyparquet.parquetRead({
-                file: buffer,
-                compressors,
-                rowFormat: 'object',
-                onComplete: resolve,
-                onError: reject
-            });
+        return await loadInWorker().catch(e => {
+            console.warn('[data] Worker unavailable, reading on the page:', e.message);
+            return readParquet('data.parquet', updateLoading);
         });
-        if (!Array.isArray(rows) || rows.length === 0) throw new Error('Empty parquet');
-        updateLoading('Reconstructing dataset…', 34);
-        return reconstructFromParquet(rows);
     } catch (e) {
         console.warn('[data] Parquet unavailable, using JSON fallback:', e.message || e);
         updateLoading('Loading JSON dataset…', 14);
@@ -203,9 +235,12 @@ function showLoading(show) {
     if (element) element.classList.toggle('hidden', !show);
 }
 
-function processData() {
-    allRestaurants = [];
-    allDishes = [];
+/** Lets the page draw and react between two pieces of long work. */
+const breathe = () => new Promise(done => setTimeout(done));
+
+async function processData() {
+    let since = performance.now();
+    const restaurants = [], dishes = []; // published only when complete: god-kit.js starts as soon as allDishes has something in it
     restaurantsByLocation = DATA.locations.map(() => []);
     dishesByLocation = DATA.locations.map(() => []);
     restaurantById = new Map();
@@ -213,9 +248,9 @@ function processData() {
     dishBudgetThresholds = new Map();
     const usedDishIds = new Set();
 
-    DATA.locations.forEach((location, locationIndex) => {
-        (location.restaurants || []).forEach((sourceRestaurant, restaurantIndex) => {
-            const r = sourceRestaurant;
+    for (const [locationIndex, location] of DATA.locations.entries()) {
+        for (const [restaurantIndex, r] of (location.restaurants || []).entries()) {
+            if (performance.now() - since > 40) { await breathe(); since = performance.now(); }
             r.id = r.id ?? `${locationIndex}-${restaurantIndex}`;
             r._locationIdx = locationIndex;
             r._locationName = location.name || `Location ${locationIndex + 1}`;
@@ -257,16 +292,18 @@ function processData() {
                 dish._historySource = history.source;
                 dish._firstSeen = resolveDishFirstSeen(dish, r);
                 dish._metrics = computeDishMetrics(dish);
-                allDishes.push(dish);
+                dishes.push(dish);
                 dishesByLocation[locationIndex].push(dish);
                 dishById.set(String(dish.id), dish);
             });
 
-            allRestaurants.push(r);
+            restaurants.push(r);
             restaurantsByLocation[locationIndex].push(r);
             restaurantById.set(String(r.id), r);
-        });
-    });
+        }
+    }
+    allRestaurants = restaurants;
+    allDishes = dishes;
 }
 function calculateRestaurantScore(r) {
     const rating = clamp((r.rating || 0) / 5, 0, 1) * 45;
