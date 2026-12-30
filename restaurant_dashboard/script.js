@@ -697,8 +697,11 @@ function getFilteredRestaurants() {
     return items;
 }
 
+const gkId = d => `${d._restaurant ? d._restaurant.id : d.restaurantId}-${d.id}`; // the id god-kit.js uses
+document.addEventListener('godkit:pictures', () => { if (allDishes.length && currentView === 'dishes') renderGrid(); });
 function getFilteredDishes() {
     let items = (dishesByLocation[currentLocation] || []).filter(d => {
+        if (window.GodKit && GodKit.hidden(d.image)) return false;
         if (searchQuery && !d._searchText.includes(searchQuery)) return false;
         if (showFavoritesOnly && !d._isFavorite) return false;
         if (activeCuisine && !(d._restaurant?.cuisineList || []).includes(activeCuisine) && d.category !== activeCuisine) return false;
@@ -919,7 +922,7 @@ function createDishCard(d,index) {
     return `
         <article class="dish-card ${isCompared('d',d.id) ? 'card-selected' : ''}" data-type="d" data-id="${attr(d.id)}" data-restaurant-id="${attr(d.restaurantId)}" data-key="${attr(key)}">
             <div class="dish-card-img-wrap">
-                ${image ? `<img class="dish-card-img" src="${attr(image)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMAGE}'" alt="${attr(d.name)}">` : '<div class="dish-placeholder"><i class="fas fa-bowl-food"></i></div>'}
+                ${image ? `<img class="dish-card-img" src="${attr(window.GodKit ? GodKit.small(image) : image)}" data-full="${attr(image)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMAGE}'" alt="${attr(d.name)}">` : '<div class="dish-placeholder"><i class="fas fa-bowl-food"></i></div>'}
                 <div class="dish-badge-stack">${badges}</div>
                 ${m.hasHistory ? `<span class="dish-change-chip ${changeClass}"><i class="fas ${changeClass === 'down' ? 'fa-arrow-down' : changeClass === 'up' ? 'fa-arrow-up' : 'fa-minus'}"></i>${changeText}</span>` : ''}
                 <div class="card-actions dish-actions">
@@ -1335,6 +1338,10 @@ function getDishNavigationList() {
 function openDish(id) {
     const dish = dishById.get(String(id));
     if (!dish) return;
+    if (window.GodKit) {
+        document.getElementById('restaurant-modal').classList.remove('active');
+        return GodKit.open(gkId(dish), (currentModalRestaurantId != null ? dish._restaurant._dishList : getDishNavigationList()).map(gkId));
+    }
     currentDishId = dish.id; currentModalRestaurantId = null;
     document.getElementById('restaurant-modal').classList.remove('active');
     setDishTab('history'); renderDishModal();
